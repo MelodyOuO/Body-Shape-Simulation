@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>身高體型互動 & 換穿衣服模擬器 v0.1</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #181b24;
+      --border: #2a2f3d;
+      --text: #e8ecf4;
+      --muted: #8b95a7;
+      --accentA: #4f8cff;
+      --accentB: #ff6b9d;
+      --highlight: #ffd166;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    /* 左側舞台區 */
+    .stage-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      min-width: 0;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      background: var(--panel);
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 12px;
+      border-right: 1px solid var(--border);
+    }
+    .toolbar-group:last-child { border-right: none; padding-right: 0; }
+    .group-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+    button {
+      background: #232836;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    button:hover { background: #2e3548; }
+    button.active {
+      background: #3b4b75;
+      border-color: var(--accentA);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.clothes-active {
+      background: #5c2d49;
+      border-color: var(--accentB);
+      color: #fff;
+      font-weight: 600;
+    }
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      background: radial-gradient(circle at 50% 80%, #1b2030 0%, #11141c 100%);
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    canvas { width: 100%; height: 100%; display: block; }
+    .telemetry {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: rgba(15, 17, 23, 0.82);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.65;
+      pointer-events: none;
+      max-width: 310px;
+    }
+    .telemetry .tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-right: 4px;
+    }
+    .tag-diff { background: rgba(255, 209, 102, 0.18); color: var(--highlight); }
+    .tag-fit { background: rgba(255, 107, 157, 0.2); color: #ff9abb; }
+
+    /* 右側控制面板 */
+    .sidebar {
+      width: 340px;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sidebar h2 {
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .presets {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .presets button { font-size: 12px; padding: 6px 8px; }
+    .card {
+      background: #13161f;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+    .control-row {
+      margin-bottom: 10px;
+    }
+    .control-row:last-child { margin-bottom: 0; }
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .control-label span:last-child {
+      color: var(--text);
+      font-family: monospace;
+      font-size: 13px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accentA);
+      cursor: pointer;
+    }
+    .card-b input[type="range"] { accent-color: var(--accentB); }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+      padding-top: 6px;
+    }
+    @media (max-width: 900px) {
+      body { flex-direction: column; height: auto; overflow: auto; }
+      .canvas-wrap { height: 520px; }
+      .sidebar { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-area">
+    <!-- 互動與換衣工具列 -->
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <span class="group-label">互動動作</span>
+        <button data-pose="stand" class="active">並排站立</button>
+        <button data-pose="patAB">A 摸 B 頭</button>
+        <button data-pose="patBA">B 摸 A 頭</button>
+        <button data-pose="holdHands">牽手</button>
+        <button data-pose="hug">抱抱</button>
+      </div>
+      <div class="toolbar-group">
+        <span class="group-label">穿誰的衣服</span>
+        <button data-clothes="own" class="clothes-active">各自原衣</button>
+        <button data-clothes="bWearsA">B 穿 A 衣服</button>
+        <button data-clothes="aWearsB">A 穿 B 衣服</button>
+        <button data-clothes="swap">互換衣服</button>
+      </div>
+      <div class="toolbar-group">
+        <span class="group-label">款式</span>
+        <button data-style="hoodie" class="active">長袖帽T</button>
+        <button data-style="shirt">寬鬆襯衫</button>
+        <button data-style="tee">短袖T恤</button>
+      </div>
+    </div>
+
+    <!-- 畫布區 -->
+    <div class="canvas-wrap">
+      <canvas id="stage"></canvas>
+      <div class="telemetry" id="telemetry"></div>
+    </div>
+  </div>
+
+  <!-- 右側參數面板 -->
+  <div class="sidebar">
+    <h2>身高體型控制台</h2>
+
+    <div class="presets">
+      <button onclick="applyPreset(188, 48, 34, 7.6, 155, 36, 26, 6.8)">188 vs 155 最萌差</button>
+      <button onclick="applyPreset(195, 53, 38, 7.8, 162, 37, 27, 7.0)">195 壯漢 vs 162 纖細</button>
+      <button onclick="applyPreset(176, 44, 32, 7.3, 172, 41, 30, 7.2)">176 vs 172 勢均力敵</button>
+      <button onclick="applyPreset(160, 38, 28, 6.9, 185, 47, 34, 7.5)">160 vs 185 反差組合</button>
+    </div>
+
+    <!-- 角色 A -->
+    <div class="card card-a">
+      <div class="card-header">
+        <span><span class="dot" style="background:var(--accentA)"></span>角色 A（藍色衣服）</span>
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>身高</span><span id="val-a-h">188 cm</span></div>
+        <input type="range" id="a-h" min="135" max="215" value="188" />
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>肩寬</span><span id="val-a-sw">48 cm</span></div>
+        <input type="range" id="a-sw" min="30" max="60" value="48" />
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>腰身 / 體格寬度</span><span id="val-a-w">34 cm</span></div>
+        <input type="range" id="a-w" min="22" max="50" value="34" />
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>頭身比</span><span id="val-a-hr">7.6 頭身</span></div>
+        <input type="range" id="a-hr" min="5.5" max="8.5" step="0.1" value="7.6" />
+      </div>
+    </div>
+
+    <!-- 角色 B -->
+    <div class="card card-b">
+      <div class="card-header">
+        <span><span class="dot" style="background:var(--accentB)"></span>角色 B（粉色衣服）</span>
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>身高</span><span id="val-b-h">155 cm</span></div>
+        <input type="range" id="b-h" min="135" max="215" value="155" />
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>肩寬</span><span id="val-b-sw">36 cm</span></div>
+        <input type="range" id="b-sw" min="30" max="60" value="36" />
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>腰身 / 體格寬度</span><span id="val-b-w">26 cm</span></div>
+        <input type="range" id="b-w" min="22" max="50" value="26" />
+      </div>
+      <div class="control-row">
+        <div class="control-label"><span>頭身比</span><span id="val-b-hr">6.8 頭身</span></div>
+        <input type="range" id="b-hr" min="5.5" max="8.5" step="0.1" value="6.8" />
+      </div>
+    </div>
+
+    <!-- 視覺輔助選項 -->
+    <div class="card">
+      <div class="toggle-row">
+        <span>顯示視線對視輔助線</span>
+        <input type="checkbox" id="opt-sight" checked />
+      </div>
+      <div class="toggle-row">
+        <span>顯示落肩與尺寸參考線</span>
+        <input type="checkbox" id="opt-guides" checked />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const telemetryEl = document.getElementById('telemetry');
+
+    const state = {
+      pose: 'stand',        // stand | patAB | patBA | holdHands | hug
+      clothesMode: 'own',   // own | bWearsA | aWearsB | swap
+      style: 'hoodie',      // hoodie | shirt | tee
+      showSight: true,
+      showGuides: true,
+      A: { name: 'A', h: 188, sw: 48, w: 34, hr: 7.6, skin: '#e8c4b0', shirtColor: '#3a66c9', shirtStroke: '#78a5ff' },
+      B: { name: 'B', h: 155, sw: 36, w: 26, hr: 6.8, skin: '#f3d3c3', shirtColor: '#d94d80', shirtStroke: '#ff96bc' }
+    };
+
+    // 綁定滑桿
+    function bindSlider(charKey, prop, suffix) {
+      const el = document.getElementById(`${charKey.toLowerCase()}-${prop}`);
+      const valEl = document.getElementById(`val-${charKey.toLowerCase()}-${prop}`);
+      el.addEventListener('input', () => {
+        state[charKey][prop] = parseFloat(el.value);
+        valEl.textContent = `${el.value} ${suffix}`;
+        render();
+      });
+    }
+    ['A', 'B'].forEach(k => {
+      bindSlider(k, 'h', 'cm');
+      bindSlider(k, 'sw', 'cm');
+      bindSlider(k, 'w', 'cm');
+      bindSlider(k, 'hr', '頭身');
+    });
+
+    document.getElementById('opt-sight').addEventListener('change', e => { state.showSight = e.target.checked; render(); });
+    document.getElementById('opt-guides').addEventListener('change', e => { state.showGuides = e.target.checked; render(); });
+
+    // 工具列按鈕
+    document.querySelectorAll('[data-pose]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-pose]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.pose = btn.dataset.pose;
+        render();
+      });
+    });
+    document.querySelectorAll('[data-clothes]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-clothes]').forEach(b => b.classList.remove('clothes-active'));
+        btn.classList.add('clothes-active');
+        state.clothesMode = btn.dataset.clothes;
+        render();
+      });
+    });
+    document.querySelectorAll('[data-style]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-style]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.style = btn.dataset.style;
+        render();
+      });
+    });
+
+    window.applyPreset = function(ah, asw, aw, ahr, bh, bsw, bw, bhr) {
+      const sets = [
+        ['a-h', ah, 'A', 'h', 'cm'], ['a-sw', asw, 'A', 'sw', 'cm'], ['a-w', aw, 'A', 'w', 'cm'], ['a-hr', ahr, 'A', 'hr', '頭身'],
+        ['b-h', bh, 'B', 'h', 'cm'], ['b-sw', bsw, 'B', 'sw', 'cm'], ['b-w', bw, 'B', 'w', 'cm'], ['b-hr', bhr, 'B', 'hr', '頭身']
+      ];
+      sets.forEach(([id, val, k, prop, suf]) => {
+        document.getElementById(id).value = val;
+        document.getElementById(`val-${id}`).textContent = `${val} ${suf}`;
+        state[k][prop] = val;
+      });
+      render();
+    };
+
+    // 根據身高與體型算出人體關鍵解剖座標 (單位: 公分，Y 向上，地面為 0)
+    function computeSkeleton(char, centerX) {
+      const H = char.h;
+      const headH = H / char.hr;
+      const headW = headH * 0.72;
+      const headCenterY = H - headH * 0.5;
+      const eyeY = H - headH * 0.48;
+      const neckTopY = H - headH;
+      const shoulderY = H - headH * 1.28;
+      const chestY = shoulderY - H * 0.08;
+      const waistY = H * 0.59;
+      const hipY = H * 0.49;
+      const crotchY = H * 0.46;
+      const kneeY = H * 0.25;
+      const ankleY = H * 0.04;
+
+      const upperArm = H * 0.185;
+      const forearm = H * 0.175;
+      const handLen = H * 0.085;
+      const hipW = Math.max(char.w * 1.16, char.sw * 0.78);
+
+      return {
+        char, centerX, H, headH, headW, headCenterY, eyeY, neckTopY,
+        shoulderY, chestY, waistY, hipY, crotchY, kneeY, ankleY,
+        sw: char.sw, w: char.w, hipW, upperArm, forearm, handLen,
+        lShoulder: { x: centerX - char.sw / 2, y: shoulderY },
+        rShoulder: { x: centerX + char.sw / 2, y: shoulderY },
+        // 預設自然垂放手臂
+        lArm: null,
+        rArm: null
+      };
+    }
+
+    // 2D 雙關節逆向運動學 (IK)，確保手臂依身高差真實彎曲
+    function solve2BoneIK(sx, sy, tx, ty, L1, L2, bendDir) {
+      const dx = tx - sx;
+      const dy = ty - sy;
+      const rawDist = Math.hypot(dx, dy);
+      const maxReach = L1 + L2 - 0.5;
+      const minReach = Math.abs(L1 - L2) + 1;
+      const dist = Math.max(minReach, Math.min(maxReach, rawDist));
+
+      const baseAngle = Math.atan2(dy, dx);
+      const cosA = Math.max(-1, Math.min(1, (L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist)));
+      const angleA = Math.acos(cosA);
+      const elbowAngle = baseAngle + bendDir * angleA;
+
+      const ex = sx + L1 * Math.cos(elbowAngle);
+      const ey = sy + L1 * Math.sin(elbowAngle);
+      const hx = rawDist > maxReach ? sx + (dx / rawDist) * maxReach : tx;
+      const hy = rawDist > maxReach ? sy + (dy / rawDist) * maxReach : ty;
+
+      return { shoulder: { x: sx, y: sy }, elbow: { x: ex, y: ey }, hand: { x: hx, y: hy } };
+    }
+
+    // 自然下垂手臂
+    function defaultArm(shoulder, side, upperArm, forearm) {
+      const out = side * 4;
+      const elbow = { x: shoulder.x + out, y: shoulder.y - upperArm * 0.98 };
+      const hand = { x: shoulder.x + out * 1.15, y: shoulder.y - (upperArm + forearm) * 0.98 };
+      return { shoulder, elbow, hand };
+    }
+
+    // 計算一件衣服的「絕對物理尺寸」(由原主人決定)
+    function computeGarmentSpec(ownerSkel, style) {
+      const baseShoulder = ownerSkel.sw;
+      const torsoLen = ownerSkel.shoulderY - ownerSkel.hipY;
+      const armLen = ownerSkel.upperArm + ownerSkel.forearm;
+
+      if (style === 'hoodie') {
+        return {
+          owner: ownerSkel.char,
+          color: ownerSkel.char.shirtColor,
+          stroke: ownerSkel.char.shirtStroke,
+          shoulderSpan: baseShoulder + 5,
+          bodyWidth: Math.max(ownerSkel.w + 8, baseShoulder * 0.94),
+          length: torsoLen + 11,
+          sleeveLen: armLen + 1,
+          isHoodie: true,
+          isShirt: false
+        };
+      } else if (style === 'shirt') {
+        return {
+          owner: ownerSkel.char,
+          color: ownerSkel.char.shirtColor,
+          stroke: ownerSkel.char.shirtStroke,
+          shoulderSpan: baseShoulder + 3,
+          bodyWidth: Math.max(ownerSkel.w + 7, baseShoulder * 0.92),
+          length: torsoLen + 15,
+          sleeveLen: armLen - 1,
+          isHoodie: false,
+          isShirt: true
+        };
+      } else { // tee
+        return {
+          owner: ownerSkel.char,
+          color: ownerSkel.char.shirtColor,
+          stroke: ownerSkel.char.shirtStroke,
+          shoulderSpan: baseShoulder + 2,
+          bodyWidth: Math.max(ownerSkel.w + 5, baseShoulder * 0.88),
+          length: torsoLen + 7,
+          sleeveLen: ownerSkel.upperArm * 0.72,
+          isHoodie: false,
+          isShirt: false
+        };
+      }
+    }
+
+    // 分析試穿效果 (生成有趣且真實的合身報告)
+    function analyzeFit(wearerSkel, garment) {
+      if (wearerSkel.char.name === garment.owner.name) return null;
+      const notes = [];
+      const dropShoulder = (garment.shoulderSpan - wearerSkel.sw) / 2;
+      const wearerArm = wearerSkel.upperArm + wearerSkel.forearm;
+      const effectiveSleeve = garment.sleeveLen + dropShoulder;
+      const sleeveDiff = effectiveSleeve - wearerArm;
+      const hemY = wearerSkel.shoulderY - garment.length;
+      const crotchDiff = wearerSkel.crotchY - hemY; // 正值代表蓋過胯下
+
+      if (dropShoulder >= 4) notes.push(`落肩 +${dropShoulder.toFixed(1)}cm`);
+      else if (dropShoulder <= -3) notes.push(`肩線緊繃 ${dropShoulder.toFixed(1)}cm`);
+
+      if (state.style !== 'tee') {
+        if (sleeveDiff >= 4) notes.push(`袖長超出腕部 +${sleeveDiff.toFixed(0)}cm（萌袖！）`);
+        else if (sleeveDiff <= -8) notes.push(`袖子短了 ${Math.abs(sleeveDiff).toFixed(0)}cm（變七分袖）`);
+      }
+
+      if (crotchDiff >= 6) notes.push(`衣襬蓋到大腿（下衣失蹤！）`);
+      else if (hemY > wearerSkel.waistY + 2) notes.push(`衣長不足（變露肚短版衣！）`);
+
+      if (notes.length === 0) notes.push('意外地滿合身！');
+      return `${wearerSkel.char.name} 穿 ${garment.owner.name} 的衣服：${notes.join(' · ')}`;
+    }
+
+    // 繪製主函式
+    function render() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const maxCmY = Math.max(225, state.A.h + 25, state.B.h + 25);
+      const groundY = H - 36;
+      const scale = (H - 76) / maxCmY;
+      const centerX = W * 0.52;
+
+      const toX = cmX => centerX + cmX * scale;
+      const toY = cmY => groundY - cmY * scale;
+      const toPx = cm => cm * scale;
+
+      // 1. 畫背景身高尺
+      drawRuler(W, groundY, maxCmY, toY);
+
+      // 2. 依互動動作決定兩人站距
+      let gap = 58;
+      if (state.pose === 'patAB' || state.pose === 'patBA') gap = 46;
+      if (state.pose === 'holdHands') gap = 52;
+      if (state.pose === 'hug') gap = Math.max(20, (state.A.sw + state.B.sw) * 0.34);
+
+      const skelA = computeSkeleton(state.A, -gap / 2);
+      const skelB = computeSkeleton(state.B, gap / 2);
+
+      // 初始化自然手臂
+      skelA.lArm = defaultArm(skelA.lShoulder, -1, skelA.upperArm, skelA.forearm);
+      skelA.rArm = defaultArm(skelA.rShoulder, 1, skelA.upperArm, skelA.forearm);
+      skelB.lArm = defaultArm(skelB.lShoulder, -1, skelB.upperArm, skelB.forearm);
+      skelB.rArm = defaultArm(skelB.rShoulder, 1, skelB.upperArm, skelB.forearm);
+
+      // 套用互動動作 IK
+      if (state.pose === 'patAB') {
+        skelA.rArm = solve2BoneIK(
+          skelA.rShoulder.x, skelA.rShoulder.y,
+          skelB.centerX, skelB.H + 1,
+          skelA.upperArm, skelA.forearm, -1
+        );
+      } else if (state.pose === 'patBA') {
+        skelB.lArm = solve2BoneIK(
+          skelB.lShoulder.x, skelB.lShoulder.y,
+          skelA.centerX, skelA.H + 1,
+          skelB.upperArm, skelB.forearm, 1
+        );
+      } else if (state.pose === 'holdHands') {
+        const midX = (skelA.rShoulder.x + skelB.lShoulder.x) / 2;
+        const midY = Math.min(skelA.hipY, skelB.hipY) + 4;
+        skelA.rArm = solve2BoneIK(skelA.rShoulder.x, skelA.rShoulder.y, midX, midY, skelA.upperArm, skelA.forearm, -1);
+        skelB.lArm = solve2BoneIK(skelB.lShoulder.x, skelB.lShoulder.y, midX, midY, skelB.upperArm, skelB.forearm, 1);
+      } else if (state.pose === 'hug') {
+        // A 的右手環抱 B 的背/腰，B 的左手環抱 A 的腰/胸
+        const targetB = { x: skelB.centerX + skelB.w * 0.42, y: Math.min(skelB.shoulderY - 8, skelA.waistY + 12) };
+        const targetA = { x: skelA.centerX - skelA.w * 0.42, y: Math.min(skelA.chestY, skelB.shoulderY - 4) };
+        skelA.rArm = solve2BoneIK(skelA.rShoulder.x, skelA.rShoulder.y, targetB.x, targetB.y, skelA.upperArm, skelA.forearm, -1);
+        skelB.lArm = solve2BoneIK(skelB.lShoulder.x, skelB.lShoulder.y, targetA.x, targetA.y, skelB.upperArm, skelB.forearm, 1);
+      }
+
+      // 3. 決定各自穿哪件衣服
+      const specA = computeGarmentSpec(skelA, state.style);
+      const specB = computeGarmentSpec(skelB, state.style);
+      let wearA = specA, wearB = specB;
+      if (state.clothesMode === 'bWearsA') { wearA = specA; wearB = specA; }
+      if (state.clothesMode === 'aWearsB') { wearA = specB; wearB = specB; }
+      if (state.clothesMode === 'swap')    { wearA = specB; wearB = specA; }
+
+      // 4. 繪製角色（抱抱時微調前後層次）
+      if (state.pose === 'patBA') {
+        drawCharacter(skelA, wearA, toX, toY, toPx);
+        drawCharacter(skelB, wearB, toX, toY, toPx);
+      } else {
+        drawCharacter(skelB, wearB, toX, toY, toPx);
+        drawCharacter(skelA, wearA, toX, toY, toPx);
+      }
+
+      // 5. 視線輔助線
+      if (state.showSight) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.75)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(toX(skelA.centerX), toY(skelA.eyeY));
+        ctx.lineTo(toX(skelB.centerX), toY(skelB.eyeY));
+        ctx.stroke();
+
+        // 頭頂高度水平虛線
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(toX(skelA.centerX), toY(skelA.H));
+        ctx.lineTo(toX(skelB.centerX), toY(skelA.H));
+        ctx.moveTo(toX(skelA.centerX), toY(skelB.H));
+        ctx.lineTo(toX(skelB.centerX), toY(skelB.H));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. 更新即時數據面板
+      updateTelemetry(skelA, skelB, wearA, wearB);
+    }
+
+    function drawRuler(W, groundY, maxCmY, toY) {
+      ctx.save();
+      ctx.font = '11px monospace';
+      for (let cm = 0; cm <= maxCmY; cm += 10) {
+        const y = toY(cm);
+        const isMajor = cm % 50 === 0;
+        ctx.strokeStyle = isMajor ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.045)';
+        ctx.lineWidth = isMajor ? 1.2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(46, y);
+        ctx.lineTo(W - 16, y);
+        ctx.stroke();
+
+        if (cm % 20 === 0 || isMajor) {
+          ctx.fillStyle = isMajor ? '#a3b0c7' : '#58637a';
+          ctx.fillText(`${cm}`, 12, y + 4);
+        }
+      }
+      // 地面線
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(46, groundY);
+      ctx.lineTo(W - 16, groundY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCharacter(skel, garment, toX, toY, toPx) {
+      const { char, centerX, headH, headW, headCenterY, neckTopY, shoulderY, waistY, hipY, crotchY, kneeY, ankleY, sw, w, hipW } = skel;
+      const legStroke = toPx(Math.max(7.5, hipW * 0.28));
+      const armStroke = toPx(Math.max(5.5, sw * 0.165));
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // --- 雙腿 & 褲子 ---
+      const legOffset = hipW * 0.25;
+      [-1, 1].forEach(side => {
+        const hx = toX(centerX + side * legOffset);
+        ctx.strokeStyle = '#2a3142';
+        ctx.lineWidth = legStroke;
+        ctx.beginPath();
+        ctx.moveTo(hx, toY(hipY));
+        ctx.lineTo(hx + side * toPx(0.8), toY(kneeY));
+        ctx.lineTo(hx + side * toPx(1.2), toY(ankleY));
+        ctx.stroke();
+
+        // 腳掌
+        ctx.fillStyle = '#1d2230';
+        ctx.beginPath();
+        ctx.ellipse(hx + side * toPx(2.5), toY(1.8), toPx(4.8), toPx(2.2), 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // --- 裸軀幹底層（當衣服太短露肚臍時會露出皮膚） ---
+      ctx.fillStyle = char.skin;
+      ctx.beginPath();
+      ctx.moveTo(toX(centerX - sw * 0.48), toY(shoulderY));
+      ctx.lineTo(toX(centerX + sw * 0.48), toY(shoulderY));
+      ctx.lineTo(toX(centerX + w * 0.5), toY(waistY));
+      ctx.lineTo(toX(centerX + hipW * 0.5), toY(hipY));
+      ctx.lineTo(toX(centerX - hipW * 0.5), toY(hipY));
+      ctx.lineTo(toX(centerX - w * 0.5), toY(waistY));
+      ctx.closePath();
+      ctx.fill();
+
+      // 褲頭
+      ctx.fillStyle = '#2a3142';
+      ctx.beginPath();
+      ctx.moveTo(toX(centerX - hipW * 0.52), toY(hipY + 4));
+      ctx.lineTo(toX(centerX + hipW * 0.52), toY(hipY + 4));
+      ctx.lineTo(toX(centerX + hipW * 0.52), toY(crotchY - 2));
+      ctx.lineTo(toX(centerX - hipW * 0.52), toY(crotchY - 2));
+      ctx.closePath();
+      ctx.fill();
+
+      // --- 脖子與頭 ---
+      ctx.strokeStyle = char.skin;
+      ctx.lineWidth = toPx(headW * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(toX(centerX), toY(neckTopY + 2));
+      ctx.lineTo(toX(centerX), toY(shoulderY - 1));
+      ctx.stroke();
+
+      ctx.fillStyle = char.skin;
+      ctx.beginPath();
+      ctx.ellipse(toX(centerX), toY(headCenterY), toPx(headW * 0.5), toPx(headH * 0.5), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 角色名稱標記在頭部微弱顯示
+      ctx.fillStyle = 'rgba(20,24,35,0.55)';
+      ctx.font = `bold ${Math.max(11, toPx(6.5))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(char.name, toX(centerX), toY(headCenterY - 2));
+
+      // --- 雙手皮膚層 ---
+      [skel.lArm, skel.rArm].forEach(arm => {
+        ctx.strokeStyle = char.skin;
+        ctx.lineWidth = armStroke;
+        ctx.beginPath();
+        ctx.moveTo(toX(arm.shoulder.x), toY(arm.shoulder.y));
+        ctx.lineTo(toX(arm.elbow.x), toY(arm.elbow.y));
+        ctx.lineTo(toX(arm.hand.x), toY(arm.hand.y));
+        ctx.stroke();
+
+        // 手掌小圓
+        ctx.fillStyle = char.skin;
+        ctx.beginPath();
+        ctx.arc(toX(arm.hand.x), toY(arm.hand.y), armStroke * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // --- 衣服渲染層（核心：依絕對物理尺寸動態變形） ---
+      drawGarment(skel, garment, armStroke, toX, toY, toPx);
+
+      ctx.restore();
+    }
+
+    function drawGarment(skel, garment, armStroke, toX, toY, toPx) {
+      const { centerX, shoulderY, sw, w } = skel;
+      const dropShoulder = (garment.shoulderSpan - sw) / 2; // 正值=落肩寬鬆, 負值=緊繃
+      const isOversized = dropShoulder > 1.5;
+
+      // 衣服寬度至少包住身體，若衣服更大則呈現寬鬆垂墜
+      const topHalfW = Math.max(sw * 0.52, garment.shoulderSpan * 0.5);
+      const hemHalfW = Math.max(w * 0.54, garment.bodyWidth * 0.52 + (isOversized ? dropShoulder * 0.35 : 0));
+      const hemY = shoulderY - garment.length;
+
+      // 1. 先畫衣身
+      ctx.fillStyle = garment.color;
+      ctx.strokeStyle = garment.stroke;
+      ctx.lineWidth = 1.6;
+
+      ctx.beginPath();
+      ctx.moveTo(toX(centerX - topHalfW), toY(shoulderY + 1.5));
+      ctx.lineTo(toX(centerX + topHalfW), toY(shoulderY + 1.5));
+      ctx.lineTo(toX(centerX + hemHalfW), toY(hemY));
+      ctx.lineTo(toX(centerX - hemHalfW), toY(hemY));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 襯衫中線 / 帽T口袋裝飾
+      if (garment.isShirt) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(toX(centerX), toY(shoulderY + 1));
+        ctx.lineTo(toX(centerX), toY(hemY));
+        ctx.stroke();
+      } else if (garment.isHoodie) {
+        const pocketW = Math.min(hemHalfW * 1.1, garment.bodyWidth * 0.5);
+        const pocketH = Math.min(13, garment.length * 0.25);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.beginPath();
+        ctx.roundRect(toX(centerX - pocketW / 2), toY(hemY + pocketH + 4), toPx(pocketW), toPx(pocketH), 4);
+        ctx.fill();
+      }
+
+      // 2. 沿著雙臂路徑畫袖子（自動呈現萌袖或過短七分袖）
+      const effectiveSleeve = Math.max(8, garment.sleeveLen + dropShoulder);
+      const sleeveWidth = armStroke + toPx(isOversized ? Math.min(6, 2.2 + dropShoulder * 0.45) : 1.8);
+
+      [skel.lArm, skel.rArm].forEach(arm => {
+        const pts = sampleArmPath(arm, effectiveSleeve);
+        ctx.strokeStyle = garment.color;
+        ctx.lineWidth = sleeveWidth;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(toX(pts[0].x), toY(pts[0].y));
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(toX(pts[i].x), toY(pts[i].y));
+        }
+        ctx.stroke();
+
+        // 袖口邊線
+        const end = pts[pts.length - 1];
+        const prev = pts[pts.length - 2];
+        const ang = Math.atan2(toY(end.y) - toY(prev.y), toX(end.x) - toX(prev.x)) + Math.PI / 2;
+        const r = sleeveWidth * 0.5;
+        ctx.strokeStyle = garment.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(toX(end.x) + Math.cos(ang) * r, toY(end.y) + Math.sin(ang) * r);
+        ctx.lineTo(toX(end.x) - Math.cos(ang) * r, toY(end.y) - Math.sin(ang) * r);
+        ctx.stroke();
+
+        // 若有落肩，畫出虛線肩縫參考
+        if (state.showGuides && dropShoulder > 2.5) {
+          const seamPts = sampleArmPath(arm, dropShoulder);
+          const sp = seamPts[seamPts.length - 1];
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(toX(sp.x), toY(sp.y), sleeveWidth * 0.42, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      // 領口重繪
+      ctx.fillStyle = skel.char.skin;
+      ctx.beginPath();
+      ctx.ellipse(toX(centerX), toY(shoulderY + 1.5), toPx(Math.max(6, garment.shoulderSpan * 0.17)), toPx(3.6), 0, 0, Math.PI);
+      ctx.fill();
+    }
+
+    // 依指定袖長沿著 (肩 -> 肘 -> 手 -> 延伸) 採樣路徑點，支援袖子長過手（萌袖）
+    function sampleArmPath(arm, targetLen) {
+      const s = arm.shoulder, e = arm.elbow, h = arm.hand;
+      const d1 = Math.hypot(e.x - s.x, e.y - s.y);
+      const d2 = Math.hypot(h.x - e.x, h.y - e.y);
+
+      if (targetLen <= d1) {
+        const t = targetLen / d1;
+        return [s, { x: s.x + (e.x - s.x) * t, y: s.y + (e.y - s.y) * t }];
+      }
+      if (targetLen <= d1 + d2) {
+        const t = (targetLen - d1) / d2;
+        return [s, e, { x: e.x + (h.x - e.x) * t, y: e.y + (h.y - e.y) * t }];
+      }
+      // 超過手腕：自然往手的方向垂延（萌袖效果）
+      const extra = targetLen - (d1 + d2);
+      const ux = (h.x - e.x) / (d2 || 1);
+      const uy = (h.y - e.y) / (d2 || 1);
+      // 稍微受重力向下垂一點
+      const tip = { x: h.x + ux * extra * 0.75, y: h.y + (uy * 0.75 - 0.35) * extra };
+      return [s, e, h, tip];
+    }
+
+    function updateTelemetry(skelA, skelB, wearA, wearB) {
+      const diff = Math.abs(skelA.H - skelB.H);
+      const taller = skelA.H >= skelB.H ? skelA : skelB;
+      const shorter = skelA.H >= skelB.H ? skelB : skelA;
+
+      // 計算對視角度
+      const dx = Math.abs(skelA.centerX - skelB.centerX);
+      const dy = Math.abs(skelA.eyeY - skelB.eyeY);
+      const angle = (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1);
+
+      // 較矮者的頭頂對應到較高者的哪個部位？
+      let landmark = '幾乎平視';
+      if (diff >= 3) {
+        if (shorter.H >= taller.eyeY) landmark = `到 ${taller.char.name} 的額頭 / 眉眼`;
+        else if (shorter.H >= taller.neckTopY) landmark = `到 ${taller.char.name} 的下巴（剛好抵下巴！）`;
+        else if (shorter.H >= taller.shoulderY - 2) landmark = `到 ${taller.char.name} 的鎖骨 / 肩膀`;
+        else if (shorter.H >= taller.chestY - 6) landmark = `埋在 ${taller.char.name} 的胸口！`;
+        else landmark = `在 ${taller.char.name} 的胸口以下`;
+      }
+
+      const fitNotes = [analyzeFit(skelA, wearA), analyzeFit(skelB, wearB)].filter(Boolean);
+
+      telemetryEl.innerHTML = `
+        <div><span class="tag tag-diff">身高差 ${diff.toFixed(0)} cm</span> 對視仰角 <b>${angle}°</b></div>
+        <div>頭頂對應：<b>${shorter.char.name}</b> ${landmark}</div>
+        ${fitNotes.map(n => `<div style="margin-top:4px"><span class="tag tag-fit">換衣</span> ${n}</div>`).join('')}
+      `;
+    }
+
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>
